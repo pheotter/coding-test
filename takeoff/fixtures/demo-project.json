@@ -1,0 +1,374 @@
+{
+  "schema": "takeoff.canvas.v1",
+  "project_name": "Northgate Medical Fit-Out",
+  "sheets": [
+    {
+      "sheet_id": "A101",
+      "dims": {
+        "w": 2448,
+        "h": 1584
+      },
+      "feet_per_px": 0.05555555555555555,
+      "scale_source": "label"
+    },
+    {
+      "sheet_id": "A102",
+      "dims": {
+        "w": 2448,
+        "h": 1584
+      },
+      "feet_per_px": 0.027777777777777776,
+      "scale_source": "label"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "c-floor",
+      "finish_tag": "LVT-1",
+      "color": "#c96442",
+      "fill": "#c96442",
+      "hatch": "plank",
+      "multiplier": 1,
+      "waste_pct": 10,
+      "thickness_in": 0,
+      "materials": [
+        {
+          "id": "m1",
+          "name": "Adhesive",
+          "per": 250,
+          "basis": "area",
+          "unit": "gal",
+          "round": true
+        }
+      ]
+    },
+    {
+      "id": "c-wall",
+      "finish_tag": "P-2",
+      "color": "#2f7d54",
+      "fill": "#2f7d54",
+      "hatch": "diag",
+      "multiplier": 1,
+      "waste_pct": 5,
+      "height_ft": 9,
+      "materials": [
+        {
+          "id": "m2",
+          "name": "Paint",
+          "per": 350,
+          "basis": "area",
+          "unit": "gal",
+          "round": true
+        }
+      ]
+    },
+    {
+      "id": "c-base",
+      "finish_tag": "RB-1",
+      "color": "#2563eb",
+      "fill": "#2563eb",
+      "hatch": "horiz",
+      "multiplier": 1,
+      "waste_pct": 5,
+      "rise_ft": 0,
+      "drop_ft": 0,
+      "thickness_in": 4,
+      "materials": []
+    }
+  ],
+  "shapes": [
+    {
+      "id": "shp-floor-a",
+      "sheet_id": "A101",
+      "condition_id": "c-floor",
+      "measure_role": "floor_area",
+      "verts_norm": [
+        [
+          0.1,
+          0.1
+        ],
+        [
+          0.4,
+          0.1
+        ],
+        [
+          0.4,
+          0.45
+        ],
+        [
+          0.1,
+          0.45
+        ]
+      ],
+      "computed": {
+        "area_sf": 1256.64,
+        "perimeter_lf": 143.2
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-floor-b",
+      "sheet_id": "A101",
+      "condition_id": "c-floor",
+      "measure_role": "floor_area",
+      "verts_norm": [
+        [
+          0.42,
+          0.1
+        ],
+        [
+          0.52,
+          0.1
+        ],
+        [
+          0.52,
+          0.6
+        ],
+        [
+          0.42,
+          0.6
+        ]
+      ],
+      "verts_norm_voids": [
+        [
+          [
+            0.45,
+            0.2
+          ],
+          [
+            0.48,
+            0.2
+          ],
+          [
+            0.48,
+            0.26
+          ],
+          [
+            0.45,
+            0.26
+          ]
+        ]
+      ],
+      "computed": {
+        "area_sf": 576.86,
+        "perimeter_lf": 133.92
+      },
+      "label": "102 Corridor",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-deduct-a",
+      "sheet_id": "A101",
+      "condition_id": "c-floor",
+      "measure_role": "deduct",
+      "verts_norm": [
+        [
+          0.12,
+          0.12
+        ],
+        [
+          0.16,
+          0.12
+        ],
+        [
+          0.16,
+          0.18
+        ],
+        [
+          0.12,
+          0.18
+        ]
+      ],
+      "computed": {
+        "area_sf": 28.72,
+        "perimeter_lf": 21.44
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-cut-b",
+      "sheet_id": "A101",
+      "condition_id": "c-floor",
+      "measure_role": "deduct",
+      "verts_norm": [
+        [
+          0.45,
+          0.2
+        ],
+        [
+          0.48,
+          0.2
+        ],
+        [
+          0.48,
+          0.26
+        ],
+        [
+          0.45,
+          0.26
+        ]
+      ],
+      "computed": {
+        "area_sf": 21.54,
+        "perimeter_lf": 18.72
+      },
+      "label": "102 Corridor",
+      "cuts_shape_id": "shp-floor-b",
+      "origin": {
+        "method": "cutout_v1",
+        "cuts_shape_id": "shp-floor-b",
+        "parent_prev": {
+          "verts_norm": [
+            [
+              0.42,
+              0.1
+            ],
+            [
+              0.52,
+              0.1
+            ],
+            [
+              0.52,
+              0.6
+            ],
+            [
+              0.42,
+              0.6
+            ]
+          ],
+          "computed": {
+            "area_sf": 598.4,
+            "perimeter_lf": 115.2
+          }
+        }
+      }
+    },
+    {
+      "id": "shp-wall-a",
+      "sheet_id": "A101",
+      "condition_id": "c-wall",
+      "measure_role": "surface_area",
+      "verts_norm": [
+        [
+          0.1,
+          0.1
+        ],
+        [
+          0.4,
+          0.1
+        ]
+      ],
+      "computed": {
+        "area_sf": 367.2,
+        "perimeter_lf": 40.8
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-wall-b",
+      "sheet_id": "A101",
+      "condition_id": "c-wall",
+      "measure_role": "surface_area",
+      "verts_norm": [
+        [
+          0.4,
+          0.1
+        ],
+        [
+          0.4,
+          0.45
+        ]
+      ],
+      "computed": {
+        "area_sf": 277.2,
+        "perimeter_lf": 30.8
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-wall-c",
+      "sheet_id": "A102",
+      "condition_id": "c-wall",
+      "measure_role": "surface_area",
+      "verts_norm": [
+        [
+          0.2,
+          0.2
+        ],
+        [
+          0.55,
+          0.2
+        ]
+      ],
+      "computed": {
+        "area_sf": 214.2,
+        "perimeter_lf": 23.8
+      },
+      "label": "201 Stair",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-base-a",
+      "sheet_id": "A101",
+      "condition_id": "c-base",
+      "measure_role": "linear",
+      "verts_norm": [
+        [
+          0.1,
+          0.45
+        ],
+        [
+          0.4,
+          0.45
+        ],
+        [
+          0.4,
+          0.1
+        ]
+      ],
+      "computed": {
+        "perimeter_lf": 71.6,
+        "area_sf": 23.87
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    },
+    {
+      "id": "shp-count-a",
+      "sheet_id": "A101",
+      "condition_id": "c-base",
+      "measure_role": "count",
+      "verts_norm": [
+        [
+          0.3,
+          0.3
+        ]
+      ],
+      "computed": {
+        "count": 1
+      },
+      "label": "101 Lobby",
+      "origin": {
+        "method": "manual"
+      }
+    }
+  ]
+}

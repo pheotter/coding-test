@@ -1,0 +1,15 @@
+{
+  "name": "takeoff-engine",
+  "version": "2.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless construction takeoff engine: measurement, scale, roll-up, persistence and the agent tool surface.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:only": "node --test"
+  }
+}
