@@ -16,11 +16,15 @@ Assessment A already had fields for per-wall height and editing operations to se
    - *How I found it:* The calculator, readout, breakdown, CSV, and agent API each selected the height with their own expression. The CSV and the API always quoted the condition's height.
    - *How I confirmed it:* With an explicit zero override, the original readout used `numOrNull(height_ft) ?? cond`, which gives 0 ft, while the area was priced with `own || cond` at 9 ft. The new tests check that the readout, breakdown, CSV, and agent API quote the same height for the same freshly priced wall, and that the quoted height × length equals the quoted area.
 
+4. **A wall with zero area was treated as never measured.**
+   - *How I found it:* In `needsMetrics()`, every other role checks `== null`, but `surface_area` checked `!c.area_sf`, which is also true for a computed 0.
+   - *How I confirmed it:* A wall with `computed: { area_sf: 0 }` and two vertices returned `true`. On load, `healDocument()` would reprice it, so a wall saved at 0 SF (an explicit zero override) came back as length × the condition height. This breaks both "a measured zero is a number" and the rule that save then load must not change a number. I added a wall case to the needsMetrics test in pricing.test.js. It fails with the old !c.area_sf check and passes with == null.
+
 ## Root causes
 
 The original calculator selected the first truthy number with `||`. That treated a valid zero like a missing value. It also used the stored height without checking its source. Separate height-selection logic in the reporting paths let those outputs interpret the same record differently.
 
-Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output.
+Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal.
 
 ## Feature implementation
 
@@ -42,11 +46,13 @@ There are no CAD implementation changes in this pass.
 - Added `resolveWallHeight(shape, cond)`, which returns `{ height_ft, source }`. The existing `wallHeightFt()` now delegates to it.
 - Updated the readout, line-by-line breakdown, CSV wall schedule, and agent API to use the resolved height. The readout labels a wall-specific height (`, own height`), and the structured outputs expose the source.
 - Added `takeoff/test/wallHeight.test.js` to cover both height selection and agreement across outputs.
+- Changed `needsMetrics()` for walls from `!c.area_sf` to `c.area_sf == null`, matching the other roles, so a computed zero is not repriced on load.
 
 ## Verification
 
 - **Supplied tests.** `npm test`: 112 pass, 0 fail (98 supplied + 14 added). The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
 - **Added tests.** All 14 wall-height tests passed in this run. The rule tests use fixed expectations, such as 0 SF and 30 LF for an explicit zero override, and 270 SF for a 30 ft wall that inherits a 9 ft height despite a leftover wall value.
+- **Zero-area wall on load.** The needsMetrics test now asserts that a wall with computed: { area_sf: 0 } does not need repricing, next to the existing floor-area case. npm test: 112 pass, 0 fail. I checked that this assertion fails when the old !c.area_sf check is restored.
 - **What the `surfaces agree` tests verify.** The readout, breakdown, and agent API are checked against the resolver. The tests also check that the cached area matches the cached wall length times the resolved height in these cases. Those checks can agree on a wrong height. The CSV check compares the full output with fixed expectations for length, height, area, and source. It also checks escaping with a label that contains a comma and double quotes.
 - **Arithmetic checks.** A 30 ft wall at 9 ft is 270 SF. At an explicit 0 ft, it is 0 SF and still contributes 30 LF.
 - **Before/after comparison.** I loaded `fixtures/demo-project.json` with the original code and with the changed code, then compared the report totals and each wall's area.

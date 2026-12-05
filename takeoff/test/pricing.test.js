@@ -86,6 +86,7 @@ test("needsMetrics: only a shape that arrived without numbers, and only when pri
   assert.equal(needsMetrics({ measure_role: "floor_area", verts_norm: [[0, 0]], computed: {} }), false, "a malformed ring stays unpriced");
   assert.equal(needsMetrics({ measure_role: "floor_area", verts_norm: [[0, 0], [1, 0], [1, 1]], computed: { area_sf: 0 } }), false,
     "a measured zero is a value someone computed, not a gap");
+  assert.equal(needsMetrics({ measure_role: "surface_area", verts_norm: [[0, 0], [1, 0]], computed: { area_sf: 0 } }), false, "a wall with a computed area of zero does not need repricing");
 });
 
 test("describeShape quotes the stored numbers", () => {
