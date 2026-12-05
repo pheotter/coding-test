@@ -61,7 +61,15 @@ export function linearVerticalFt(shape, cond) {
  */
 export function resolveWallHeight(shape, cond) {
   // const own = Number(shape?.height_ft);
-  // return own || Number(cond?.height_ft) || 0;
+  //
+  // if (own) {
+  //   return { height_ft: own, source: "override" };
+  // }
+  //
+  // return {
+  //   height_ft: Number(cond?.height_ft) || 0,
+  //   source: "condition",
+  // };
 
   const own = numOrNull(shape?.height_ft);
   const src = shape?.height_source;

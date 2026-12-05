@@ -86,33 +86,31 @@ test("a condition with no height gives zero, not NaN", () => {
 
 const priced = (w) => ({ ...w, computed: priceShape(w, dims, fpp, cond) });
 
-for (const [name, w] of [
-  ["follows condition", wall({ height_source: "condition", height_ft: 14 })],
-  ["own height", wall({ height_source: "override", height_ft: 12 })],
-  ["own height of zero", wall({ height_source: "override", height_ft: 0 })],
-  ["legacy height_ft 0", wall({ height_ft: 0 })],
+for (const [name, w, exp] of [
+  ["follows condition",  wall({ height_source: "condition", height_ft: 14 }), { h: 9,  source: "condition", sf: 270 }],
+  ["own height",         wall({ height_source: "override",  height_ft: 12 }), { h: 12, source: "override",  sf: 360 }],
+  ["own height of zero", wall({ height_source: "override",  height_ft: 0 }),  { h: 0,  source: "override",  sf: 0   }],
+  ["legacy height_ft 0", wall({ height_ft: 0 }),                              { h: 9,  source: "condition", sf: 270 }],
 ]) {
-  test(`surfaces agree with the pricer: ${name}`, () => {
-    const s = priced(w);
-    const { height_ft: h, source } = resolveWallHeight(s, cond);
-    // the quoted height x the quoted length is the quoted area
-    assert.equal(+(s.computed.perimeter_lf * h).toFixed(2), s.computed.area_sf);
+  test(`every surface reports the right height: ${name}`, () => {
+    const s = priced({ ...w, label: 'Room 101, "North wall"' });
+
+    assert.equal(s.computed.area_sf, exp.sf);
 
     // readout text
-    assert.match(describeShape(s, cond), new RegExp(`x ${h.toFixed(2)} ft`));
-    assert.equal(/own height/.test(describeShape(s, cond)), source === "override");
+    assert.match(describeShape(s, cond), new RegExp(`x ${exp.h.toFixed(2)} ft`));
+    assert.equal(/own height/.test(describeShape(s, cond)), exp.source === "override");
 
     // line-by-line breakdown
     const [row] = measurementBreakdown([s], "c-wall", cond);
-    assert.equal(row.h, h);
-    assert.equal(row.h_source, source);
+    assert.equal(row.h, exp.h);
+    assert.equal(row.h_source, exp.source);
 
     // CSV wall schedule
-    const [header, line] = wallScheduleToCsv([s], [cond]).split("\n");
-    assert.match(header, /Height source$/);
-    const cells = line.split(",");
-    assert.equal(Number(cells[4]), h);
-    assert.equal(cells[6], source);
+    assert.equal(wallScheduleToCsv([s], [cond]), [
+      "Sheet,Finish,Label,Length LF,Height ft,Wall SF,Height source",
+      `A101,P-2,"Room 101, ""North wall""",30,${exp.h},${exp.sf},${exp.source}`,
+    ].join("\n"));
 
     // agent tool surface
     const session = new Session({
@@ -121,7 +119,7 @@ for (const [name, w] of [
       shapes: [s],
     });
     const [listed] = session.list_measurements({ sheet_id: "A101" });
-    assert.equal(listed.height_ft, h);
-    assert.equal(listed.height_source, source);
+    assert.equal(listed.height_ft, exp.h);
+    assert.equal(listed.height_source, exp.source);
   });
 }
