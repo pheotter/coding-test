@@ -7,6 +7,7 @@ import {
   buildTakeoffDocument, parseTakeoffDocument, healDocument, toJson, fromJson, emptyDocument,
 } from "../src/document.js";
 import { rollUpConditions, grandTotals } from "../src/rollup.js";
+import { changeConditionHeight } from "../src/editing.js";
 import { TAKEOFF_SCHEMA } from "../src/constants.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +82,37 @@ test("heal leaves an already-priced document alone", () => {
   const { healed } = healDocument(doc);
   assert.equal(healed, 0);
 });
+
+test("a zero-height wall override survives save, load, and healing", () => {
+  const saved = buildTakeoffDocument({
+    sheets: [{ sheet_id: "A101", dims: { w: 1000, h: 1000 }, feet_per_px: 0.1 }],
+    conditions: [{ id: "c-wall", finish_tag: "P-2", height_ft: 9 }],
+    shapes: [{
+      id: "wall",
+      sheet_id: "A101",
+      condition_id: "c-wall",
+      measure_role: "surface_area",
+      verts_norm: [[0, 0], [0.3, 0]],
+      height_ft: 0,
+      height_source: "override",
+      computed: { area_sf: 0, perimeter_lf: 30 },
+    }],
+  });
+
+  const { doc, notes } = fromJson(toJson(saved));
+  assert.deepEqual(notes, []);
+  const { shapes: [wall], healed } = healDocument(doc);
+
+  // after a reload, changing the condition's height must not reach an override
+  const res = changeConditionHeight(doc.conditions, [wall], "c-wall", 12, doc.sheets);
+
+  assert.equal(healed, 0);
+  assert.deepEqual(wall.computed, { area_sf: 0, perimeter_lf: 30 });
+  assert.equal(wall.height_ft, 0);
+  assert.equal(wall.height_source, "override");
+  assert.equal(res.shapes[0].computed.area_sf, 0);
+});
+
 
 test("an unexpected schema loads anyway, with a note", () => {
   const raw = demo();

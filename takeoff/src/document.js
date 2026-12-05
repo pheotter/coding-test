@@ -24,7 +24,7 @@ const CONDITION_KEYS = [
 /** The shape keys a saved document carries. */
 const SHAPE_KEYS = [
   "id", "sheet_id", "condition_id", "measure_role", "verts_norm",
-  "verts_norm_voids", "computed", "label", "height_ft", "rise_ft", "drop_ft",
+  "verts_norm_voids", "computed", "label", "height_ft", "height_source", "rise_ft", "drop_ft",
   "cuts_shape_id", "origin",
 ];
 
