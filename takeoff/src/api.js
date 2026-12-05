@@ -9,7 +9,7 @@
 //   - what an operation reports is what the canvas would show. If the two can
 //     disagree, the operation is wrong.
 
-import { priceShape, describeShape } from "./pricing.js";
+import { priceShape, describeShape, resolveWallHeight } from "./pricing.js";
 import { repriceSheet } from "./recalibrate.js";
 import { rollUpConditions, rollUpBySheet, grandTotals } from "./rollup.js";
 import { setWallHeight, clearWallHeight, changeConditionHeight, duplicateShape } from "./editing.js";
@@ -163,6 +163,7 @@ export class Session {
       .filter((s) => (sheet_id ? s.sheet_id === sheet_id : true))
       .map((s) => {
         const cond = condById.get(s.condition_id);
+        const wall = s.measure_role === "surface_area" ? resolveWallHeight(s, cond) : null;
         return {
           id: s.id,
           sheet_id: s.sheet_id,
@@ -170,9 +171,7 @@ export class Session {
           measure_role: s.measure_role,
           label: s.label,
           computed: s.computed,
-          ...(s.measure_role === "surface_area"
-            ? { height_ft: Number(cond?.height_ft) || 0 }
-            : {}),
+          ...(wall ? { height_ft: wall.height_ft, height_source: wall.source } : {}),
           describe: describeShape(s, cond),
         };
       });

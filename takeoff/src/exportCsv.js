@@ -6,6 +6,7 @@
 
 import { round2 } from "./num.js";
 import { areaVal, areaUnit, lenVal, lenUnit, heightVal, heightUnit } from "./units.js";
+import { resolveWallHeight } from "./pricing.js";
 
 /** RFC-4180 field escaping. */
 export function csvEsc(v) {
@@ -51,18 +52,23 @@ export function wallScheduleToCsv(shapes, conditions, { units = "imperial" } = {
   const A = areaUnit(units);
   const L = lenUnit(units);
   const H = heightUnit(units);
-  const out = [row(["Sheet", "Finish", "Label", `Length ${L}`, `Height ${H}`, `Wall ${A}`])];
+  // "Height source" is appended, not inserted: headers are a contract.
+  const out = [row([
+    "Sheet", "Finish", "Label", `Length ${L}`, `Height ${H}`, `Wall ${A}`, "Height source",
+  ])];
   for (const s of shapes || []) {
     if (s.measure_role !== "surface_area") continue;
     const cond = condById.get(s.condition_id);
     const c = s.computed || {};
+    const { height_ft: h, source } = resolveWallHeight(s, cond);
     out.push(row([
       s.sheet_id,
       cond?.finish_tag || "",
       s.label || "",
       round2(lenVal(Number(c.perimeter_lf) || 0, units)),
-      round2(heightVal(Number(cond?.height_ft) || 0, units)),
+      round2(heightVal(h, units)),
       round2(areaVal(Number(c.area_sf) || 0, units)),
+      source,
     ]));
   }
   return out.join("\n");
