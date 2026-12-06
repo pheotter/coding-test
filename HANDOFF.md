@@ -2,7 +2,9 @@
 
 ## Summary
 
-Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, made clearing a height store no value instead of 0, stopped the wall breakdown from recomputing a missing area, and made the agent API accept a height of 0 and reject bad heights with a `UserError`. I also fixed a pre-existing recalibration bug that scaled every cached quantity by the same ratio. The Takeoff suite has 133 tests: 132 pass and 1 is a todo that pins a known open issue. A readout that can pair a cached area with a live height, and Assessment B, remain open.
+Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, made clearing a height store no value instead of 0, stopped the wall breakdown from recomputing a missing area, and made the agent API accept a height of 0 and reject bad heights with a `UserError`. I also fixed a pre-existing recalibration bug that scaled every cached quantity by the same ratio. The Takeoff suite has 133 tests: 132 pass and 1 is a todo that pins a known open issue. A readout that can pair a cached area with a live height remains open.
+
+For Assessment B, I have started on `PreviewSession`: a new transformation now replaces the previous one instead of stacking on it. The CAD suite has 77 tests and all pass. Commit, cancel, undo, downstream arrays, and single-object and group selections are still open.
 
 ## Findings
 
@@ -55,6 +57,12 @@ Assessment A already had fields for per-wall height and editing operations to se
    - *How I found it:* The recalibration path multiplied cached lengths and areas by the same ratio and copied the pre-cut snapshot as-is.
    - *How I confirmed it:* I ran regression tests through `set_sheet_scale()`. Doubling the scale gave 400 SF for a 200 SF floor whose new area should be 800 SF. A run with 10 ft in plan and 5 ft vertically became 30 LF instead of 25 LF. Deleting a cutout after recalibration restored the old cached area. Each step also rounded to two decimals, so repeated recalibrations could drift. All three tests fail against the original `recalibrate.js`.
 
+### Assessment B
+
+B1. **A new preview transformation stacked on the previous one.**
+   - *How I found it:* `set_transform()` set each object's placement to `self.transform * obj.Placement`. `obj.Placement` is what the preview is already showing, so each call composed onto the last one. The specification says a session holds one transformation, not a history, and that dragging a handle back and forth must not accumulate.
+   - *How I confirmed it:* I wrote `test_a_new_move_replaces_the_previous_preview`. It moves by (10, 0, 0), then by (12, 0, 0), and expects the objects 12 from their starting positions, not 22. It then moves by the zero vector and expects the objects back at their starting positions. It fails against the original `preview.py`. I also wrote `test_a_rotation_replaces_a_move_preview`. It moves an object that starts at (0, 50, 0) by (10, 0, 0), then previews a 90° rotation about the origin, and expects (-50, 0, 0): the rotation of the starting position. Stacked on the move, it would give (-50, 10, 0). This shows a different kind of transformation also replaces the last one. Both tests fail against the original `preview.py`.
+
 ## Root causes
 
 The original calculator selected the first truthy number with `||`. That treated a valid zero like a missing value. It also used the stored height without checking its source. Separate height-selection logic in the reporting paths let those outputs interpret the same record differently.
@@ -82,7 +90,9 @@ Finding 11 came from assuming every cached quantity scaled like a length. The ca
 
 **Assessment B — previewable placement**
 
-There are no CAD implementation changes in this pass.
+- **Already in place:** a part-built `PreviewSession` with `move()`, `rotate()`, `set_transform()`, `commit()` and `cancel()`, and a record of each object's placement when the session opened.
+- **Implemented so far:** the preview shows one transformation, computed from the original placements, so a new transformation replaces the last (B1).
+
 
 ## Changes made
 
@@ -104,9 +114,12 @@ There are no CAD implementation changes in this pass.
 - Added a reassignment test to `editing.test.js` for positive and zero overrides. It guards existing behaviour rather than fixing a bug.
 - Recalibration now uses `priceShape()` with the new scale and the original geometry. Cutout snapshots are also repriced from their saved geometry, so removing a cutout restores the parent at the current scale. I removed the fast path and its `prevFeetPerPx` parameter. Its only caller, `set_sheet_scale()` in `api.js`, is updated. A comment in `repriceSheet()` explains why it re-measures, so the shortcut is not added back.
 
+- **Assessment B.** In `PreviewSession.set_transform()`, each object's placement is now `self.transform * self.original_placement(obj)`, so the transformation is always applied to where the object started, not to where the last preview left it. Added `test_a_new_move_replaces_the_previous_preview` and `test_a_rotation_replaces_a_move_preview` to `tests/test_preview.py`.
+
 ## Verification
 
 - **Full suite.** `npm test`: 133 tests, 132 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 2 in `document.test.js`, 4 in `editing.test.js`, 2 in `rollup.test.js`, 9 in `api.test.js`, 3 in `recalibrate.test.js`, and 1 todo in `pricing.test.js`). The existing `needsMetrics()` test also has a new zero-wall-area assertion, and the existing floor-area recalibration test now goes through a sheet with a prior scale. The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, whether the reports agree with the area, or recalibration from an existing scale.
+- **CAD suite.** `python3 run_tests.py`: 77 tests, OK (75 supplied, 2 added). Both new tests fail against the original `preview.py` and pass after the fix. Its last step, a move by the zero vector, also checks that a zero transformation puts the objects back exactly.
 - **Added tests.** All 14 wall-height tests passed in this run. The rule tests use fixed expectations, such as 0 SF and 30 LF for an explicit zero override, and 270 SF for a 30 ft wall that inherits a 9 ft height despite a leftover wall value.
 - **Zero-area wall on load.** The `needsMetrics` test now asserts that a wall with `computed: { area_sf: 0 }` does not need repricing, next to the existing floor-area case. I checked that this assertion fails when the old `!c.area_sf` check is restored.
 - **Cross-surface tests.** For four kinds of wall, the readout, breakdown, CSV, and agent API are each checked against hand-computed height, source, and area. The CSV check compares the full output, including a label that contains a comma and double quotes.
@@ -136,7 +149,6 @@ There are no CAD implementation changes in this pass.
 ## Unresolved
 
 - **Height quoted beside a cached area.** Make `priceShape()` store the height it used and its source in `computed`, and have the readout, breakdown, CSV, and agent API quote those cached values, falling back to `resolveWallHeight()` for an older cache that has none. This makes the quoted height the one the area was actually priced at. Tests that compare `computed` with `deepEqual` need updating. Until then, the outputs agree only while every path that changes a height also reprices the wall. Estimate: 45–60 minutes.
-- I still need to work on Assessment B, starting with replacing a preview, canceling it, and undoing a commit when an array depends on the modified object.
 
 ## Assumptions
 
@@ -160,6 +172,7 @@ Records written before the feature carry neither field. A record with `height_ft
 | Copy, paste, and duplicate keep a wall's own height, including zero. | High | Two tests cover zero override and a condition-following wall with a leftover height, across sheets at different scales. |
 | The breakdown rows add up to the condition totals. | High | The breakdown test sums the rows that have a number and compares them with the condition total, including a wall with a missing area. |
 | The readout, breakdown, CSV, and agent API quote the height the area was priced at. | Moderate | True for freshly priced walls, which the cross-surface tests check. Not guaranteed for a stale cache. See Finding 6. |
+| A preview shows one transformation, not an accumulation of them. | High | Two tests: move then move then zero, and move then rotate, each with fixed expected positions. |
 | Recalibrating from an existing scale gives the same quantities as measuring fresh at the new scale. | High | Tests for floor and deduct area, a run with vertical legs, wall overrides, a cutout snapshot, and a round trip back to the old scale. All paths now go through `priceShape()`. |
 | Override walls keep their height when the condition height changes or the wall is reassigned. | High for the tested cases | Tests cover a zero override after reloading and changing the default, and positive and zero overrides after reassignment. |
 
@@ -170,7 +183,7 @@ Records written before the feature carry neither field. A record with `height_ft
 - **How I verified it.** I reviewed the diff line by line, worked the legacy cases by hand against the old `own || cond` expression, and ran the full suite. I also temporarily restored the original `own || cond` logic and confirmed that the zero-override and leftover-height tests fail against it, then put the fix back.
 - **What I changed after review.** The AI-written cross-surface tests compared each output with the resolver's own result, so they could not catch a wrong resolver, and they split the CSV on commas. I rewrote them to assert hand-computed values per case, and I compared the whole CSV text, including a label that needs escaping.
 - **What the AI change missed.** While reading `describeShape()` myself, I noticed that the AI-written change quotes a live height beside a cached area, so the two can disagree when the cache is stale (Finding 6).
-- **How I worked after the first change.** For Findings 4–9 and 11, I wrote the tests and fixes myself, and used AI to review them.
+- **How I worked after the first change.** For Findings 4–9, 11 and B1, I wrote the tests and fixes myself, and used AI to review them.
 - **Finding 10.** I analysed the API's height handling and listed the problems, including the point that `commit_measurement()`'s `height_ft` is feet by name, which corrected an earlier AI claim that it was missing a metric conversion. AI ran each case to confirm it, found more (plain `Error` instead of `UserError`, `true` and `[]` accepted, clear on a non-wall doing nothing), and wrote the fix and the API tests at my request. I reviewed `readHeight()` and checked the API tests against the input rules. I traced why `0` and `"0"` are accepted, why `true` and `[]` are rejected before coercion, and why a rejected height leaves the original measurement unchanged. I also checked that the metric-session tests distinguish a `height_ft` input in feet from a `height` input in display units.
 
 ## Anything else

@@ -44,10 +44,32 @@ class TestPreviewSession(unittest.TestCase):
         self.assertTrue(self.a.Placement.Base.isEqual(App.Vector(10, 0, 0), 1e-9))
         self.assertTrue(self.b.Placement.Base.isEqual(App.Vector(10, 50, 0), 1e-9))
 
+    def test_a_new_move_replaces_the_previous_preview(self):
+        s = begin_preview([self.a, self.b])
+        s.move(App.Vector(10, 0, 0))
+        s.move(App.Vector(12, 0, 0))
+
+        self.assertEqual(self.a.Placement.Base, App.Vector(12, 0, 0))
+        self.assertEqual(self.b.Placement.Base, App.Vector(12, 50, 0))
+
+        s.move(App.Vector())
+        self.assertEqual(self.a.Placement.Base, App.Vector())
+        self.assertEqual(self.b.Placement.Base, App.Vector(0, 50, 0))
+
     def test_a_previewed_rotation_turns_the_set_about_one_centre(self):
         s = begin_preview([self.a, self.b])
         s.rotate(90, App.Vector(0, 0, 0), App.Vector(0, 0, 1))
         self.assertTrue(self.b.Placement.Base.isEqual(App.Vector(-50, 0, 0), 1e-6))
+
+    def test_a_rotation_replaces_a_move_preview(self):
+        s = begin_preview([self.b])
+        s.move(App.Vector(10, 0, 0))
+        self.assertEqual(self.b.Placement.Base, App.Vector(10, 50, 0))
+
+        s.rotate(90, App.Vector(), App.Vector(0, 0, 1))
+
+        self.assertEqual(self.b.Placement.Base, App.Vector(-50, 0, 0))
+        self.b.Placement.Rotation.isSame(App.Rotation(App.Vector(0, 0, 1), 90))
 
     def test_cancel_puts_the_previewed_objects_back(self):
         s = begin_preview([self.a, self.b])
