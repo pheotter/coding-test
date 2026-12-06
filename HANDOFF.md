@@ -80,6 +80,7 @@ There are no CAD implementation changes in this pass.
 ## Changes made
 
 - Added `resolveWallHeight(shape, cond)`, which returns `{ height_ft, source }`. The existing `wallHeightFt()` now delegates to it.
+- Updated the wall-height section in `model.js` to explain why a wall needs its own height, the resolver, how each state responds to a change of the condition's height or a move to another condition, how an explicit zero is stored, how records without `height_source` are interpreted, and that a cached area can lag the resolved height until the wall is repriced.
 - Updated the readout, line-by-line breakdown, CSV wall schedule, and agent API to use the resolved height. The readout labels a wall-specific height (`, own height`), and the structured outputs expose the source.
 - Added `takeoff/test/wallHeight.test.js` to cover both height selection and agreement across outputs.
 - Changed `needsMetrics()` for walls from `!c.area_sf` to `c.area_sf == null`, matching the other roles, so a computed zero is not repriced on load.
@@ -128,7 +129,6 @@ There are no CAD implementation changes in this pass.
 
 - **Height quoted beside a cached area.** Make `priceShape()` store the height it used and its source in `computed`, and have the readout, breakdown, CSV, and agent API quote those cached values, falling back to `resolveWallHeight()` for an older cache that has none. This makes the quoted height the one the area was actually priced at. Tests that compare `computed` with `deepEqual` need updating. Until then, the outputs agree only while every path that changes a height also reprices the wall. Estimate: 45–60 minutes.
 - **Recalibration.** The previous-scale fast path multiplies every cached `area_sf` by the length ratio. Floor and deduct areas should scale by ratio². A linear run's vertical legs should not scale, and `plan_lf` and `vertical_lf` are not updated. Cutout snapshots keep their old quantities. Estimate: 45–75 minutes.
-- **Model documentation.** The wall-height section of `model.js` is still marked "(in progress)". It should describe the resolver and the rule for records without `height_source`. Estimate: 10 minutes.
 - I still need to work on Assessment B, starting with replacing a preview, canceling it, and undoing a commit when an array depends on the modified object.
 
 ## Assumptions
@@ -139,7 +139,7 @@ The alternative is to read a legacy `height_ft: 0` as an explicit zero override.
 
 I would confirm whether historical files ever stored a positive copy of the condition default on a wall without a source marker. If they did, that record is ambiguous: I treat it as an override, so it would stop following later changes to the condition height.
 
-Per `model.js`, records written before the feature carry neither field. Records with `height_ft` but no `height_source` come from builds that saved `height_ft` but dropped `height_source` (Finding 5). In those builds, a positive height was set through `setWallHeight()`, so reading it as an override restores what the operator set.
+Records written before the feature carry neither field. A record with `height_ft` but no `height_source` can come from a build that saved the value but dropped the source (Finding 5). Treating a positive value as an override preserves heights set through `setWallHeight()` in those builds.
 
 ## Confidence
 

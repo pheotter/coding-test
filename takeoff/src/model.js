@@ -48,23 +48,39 @@
 //   origin        ShapeOrigin
 //
 // ---------------------------------------------------------------------------
-// Wall height (in progress)
+// Wall height
 // ---------------------------------------------------------------------------
-// Walls used to be quantified at their condition's height and nothing else.
-// Estimators need a height per wall: a stair soffit is not the room, and a
-// wall that is measured for its length but not painted is a real thing an
-// estimator records.
+// A wall takes its condition's height by default, but an estimator also needs
+// a height per wall: a stair soffit is not the room, and a wall that is
+// measured for its length but not painted is a real thing to record (height 0).
 //
-// The record carries two fields:
+// `resolveWallHeight(shape, cond)` in pricing.js returns the effective wall
+// height in feet and its source. A zero-height wall still contributes its
+// measured length, with zero wall area.
 //
-//   height_source: "condition"  the wall follows its condition's height and
-//                               re-flows when the condition's height changes.
-//                               `height_ft` is not meaningful in this state.
-//   height_source: "override"   the wall states its own height in `height_ft`
-//                               and the condition's height does not reach it.
+//   height_source: "condition"  Use the condition's current height, and follow
+//                               it when the condition's height changes. Ignore
+//                               any leftover wall height. Clearing an override
+//                               sets this source and stores height_ft: null.
+//   height_source: "override"   Use the wall's own height_ft, including 0. The
+//                               condition's height does not reach it, and the
+//                               height travels with the wall when it moves to
+//                               another condition. If the value cannot be read
+//                               as a finite number, use the condition. A
+//                               negative override reads as 0.
 //
-// A shape written before these fields existed carries neither; it means
-// "condition". See TASK_SPECIFICATION.md for the behaviour still owed.
+// Legacy records with neither field follow their condition. Some records
+// carry height_ft without height_source. For those, a positive finite height
+// is treated as an override. A zero, missing, or invalid height follows the
+// condition. An explicit zero override needs height_source: "override".
+//
+// If the condition has no usable height, the resolver returns 0 with source
+// "condition".
+//
+// The resolver runs when a height is read; `computed` is a cache and is not
+// repriced on load. Until a wall is repriced, its cached area reflects the
+// height it was priced at, which can differ from the height the resolver
+// returns now.
 //
 // ---------------------------------------------------------------------------
 // ShapeOrigin
