@@ -2,7 +2,7 @@
 
 ## Summary
 
-Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload. The Takeoff suite has 114 tests: 113 pass and 1 is a todo that pins a known open issue. Copy and paste, API zero handling, a readout that can pair a cached area with a live height, recalibration, and Assessment B remain open.
+Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, and made copy, paste, and duplicate carry a wall's own height. The Takeoff suite has 116 tests: 115 pass and 1 is a todo that pins a known open issue. API zero handling, a readout that can pair a cached area with a live height, recalibration, and Assessment B remain open.
 
 ## Findings
 
@@ -30,11 +30,15 @@ Assessment A already had fields for per-wall height and editing operations to se
    - *How I found it:* Reading `describeShape()` after the resolver change. It quotes the area and length from the cached `computed`, but resolves the height from the current wall and condition. The cache does not record which height it was priced at.
    - *How I confirmed it:* From the code. A 30 LF wall priced at 9 ft caches 270 SF. If its condition later reads 12 ft without the wall being repriced, the readout says `270.00 SF wall (30.00 LF x 12.00 ft)`, and 30 × 12 is 360. The same mix of cached area and live height is in the breakdown, CSV, and agent API. In-app edits reprice the wall (`setWallHeight`, `clearWallHeight`, `changeConditionHeight`, `reassignCondition`), so the cache goes stale in two ways: `changeConditionHeight()` skips walls on a sheet with no scale, and a loaded file is not repriced when its cached numbers are present. I added a todo test in `pricing.test.js` ("describeShape does not pair a cached wall area with a different height"). It prices a 30 LF wall at 9 ft, then describes it against a 12 ft condition. It expects the readout to quote 9 ft and currently gets 12 ft.
 
+7. **Copy, paste, and duplicate lost a wall's own height.**
+   - *How I found it:* `copyShape()` and `pasteShapes()` copied the height with `shape.height_ft ? ... : {}`, which drops 0, and never copied `height_source`.
+   - *How I confirmed it:* I wrote two tests in `editing.test.js`. In the first, a wall set to an explicit 0 ft is copied, pasted onto a sheet with a different scale, and duplicated. The copy lost the 0, so the pasted wall followed the condition. In the second, a wall that follows its condition but carries a leftover `height_ft: 14` is copied and pasted. Without `height_source`, the copy read as a legacy record with a positive height, so it was priced at 14 ft instead of 9 ft. Both tests fail against the original `editing.js` and pass after the fix.
+
 ## Root causes
 
 The original calculator selected the first truthy number with `||`. That treated a valid zero like a missing value. It also used the stored height without checking its source. Separate height-selection logic in the reporting paths let those outputs interpret the same record differently.
 
-Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal. Finding 5 has a different cause: the saved document is an allowlist of keys, so every new field on a shape also has to be added to `SHAPE_KEYS`. The feature added `height_source` to the model but not to that list. Finding 6 comes from mixing a cached quantity with a value resolved live: the cache keeps the area but not the inputs it was priced from.
+Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal. Finding 5 has a different cause: the saved document is an allowlist of keys, so every new field on a shape also has to be added to `SHAPE_KEYS`. The feature added `height_source` to the model but not to that list. Finding 6 comes from mixing a cached quantity with a value resolved live: the cache keeps the area but not the inputs it was priced from. Finding 7 combines the first cause (a truthiness test that drops 0) with the same gap as Finding 5: a path that copies a shape field by field did not learn about `height_source`.
 
 ## Feature implementation
 
@@ -47,7 +51,8 @@ Findings 1 and 2 share the first cause: absence was tested by truthiness rather 
   - The readout, line-by-line breakdown, CSV wall schedule, and agent API, because each one quoted a height independently and could disagree with the area.
   - The document's key list, because a field that is not saved cannot keep the two states apart after reload.
   - The load-time heal check, because it treated a zero area as a missing one.
-- **Not yet implemented:** clipboard handling, API zero handling, and clearing a height without leaving `height_ft: 0` behind. See Unresolved.
+  - Copy, paste, and duplicate, because a wall's own height has to follow the wall to its new place.
+- **Not yet implemented:** API zero handling, and clearing a height without leaving `height_ft: 0` behind. See Unresolved.
 
 **Assessment B — previewable placement**
 
@@ -61,17 +66,20 @@ There are no CAD implementation changes in this pass.
 - Changed `needsMetrics()` for walls from `!c.area_sf` to `c.area_sf == null`, matching the other roles, so a computed zero is not repriced on load.
 - Added `height_source` to `SHAPE_KEYS` in `document.js`, so it is written on save and kept on load.
 - Added a save-and-reload test to `document.test.js` for a wall with an explicit zero override.
+- Changed `copyShape()` and `pasteShapes()` to copy `height_ft` and `height_source` whenever they are set (`!= null`), so 0 is carried and "no value" is not. I used `!= null` to match how the rest of the code tests for a missing value (`numOrNull`, `needsMetrics`).
+- Added two clipboard tests to `editing.test.js`.
 
 ## Verification
 
-- **Full suite.** `npm test`: 114 tests, 113 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 1 in `document.test.js`, 1 todo in `pricing.test.js`, plus one new assertion in an existing `pricing.test.js` test). The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
+- **Full suite.** `npm test`: 116 tests, 115 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 1 in `document.test.js`, 2 in `editing.test.js`, 1 todo in `pricing.test.js`, plus one new assertion in an existing `pricing.test.js` test). The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
 - **Added tests.** All 14 wall-height tests passed in this run. The rule tests use fixed expectations, such as 0 SF and 30 LF for an explicit zero override, and 270 SF for a 30 ft wall that inherits a 9 ft height despite a leftover wall value.
 - **Zero-area wall on load.** The `needsMetrics` test now asserts that a wall with `computed: { area_sf: 0 }` does not need repricing, next to the existing floor-area case. I checked that this assertion fails when the old `!c.area_sf` check is restored.
 - **Cross-surface tests.** For four kinds of wall, the readout, breakdown, CSV, and agent API are each checked against hand-computed height, source, and area. The CSV check compares the full output, including a label that contains a comma and double quotes.
 - **Save and reload.** The new `document.test.js` test saves a wall with an explicit zero override through `toJson()`/`fromJson()`, then heals the loaded document. It asserts `healed: 0`, 0 SF and 30 LF, `height_ft: 0`, and `height_source: "override"`. It then changes the condition height to 12 ft and asserts that the wall stays at 0 SF. I checked this test fails when `height_source` is removed from `SHAPE_KEYS`.
 - **Arithmetic checks.** A 30 ft wall at 9 ft is 270 SF. At an explicit 0 ft, it is 0 SF and still contributes 30 LF.
 - **Before/after comparison.** I loaded `fixtures/demo-project.json` with the original code and with the changed code, then compared the report totals and each wall's area. The report totals and each wall’s area stayed the same for this fixture.
-- **Not yet verified.** Clipboard round trips, a cleared wall (no height of its own) through save and reload, and recalibration.
+- **Clipboard.** The zero-height test asserts that copy, paste onto a sheet at a different scale, and duplicate all keep `height_ft: 0` and `height_source: "override"`, with 0 SF and the length measured at each target scale (60 LF pasted, 30 LF duplicated). The second test asserts that a pasted wall that follows its condition keeps `height_source: "condition"` and is priced at 9 ft (270 SF). I checked that both fail with the original `editing.js`.
+- **Not yet verified.** A cleared wall (no height of its own) through save and reload, and recalibration.
 
 ## Regressions considered
 
@@ -86,7 +94,6 @@ There are no CAD implementation changes in this pass.
 
 ## Unresolved
 
-- **Copy and paste.** `copyShape()` and `pasteShapes()` drop a height of 0 and never carry `height_source`. Test duplication and pasting onto another sheet. Estimate: 30–45 minutes.
 - **API zero handling.** `set_measurement_height` rejects 0 with `if (!height)`. `commit_measurement` stores `height_ft` without the metric conversion that the other height operations apply, and it puts a height on non-wall roles. Estimate: 20–30 minutes.
 - **Clearing a height.** `clearWallHeight()` leaves `height_ft: 0` behind. It should remove the field. Add a save-and-reload test for a cleared wall. Estimate: 15 minutes.
 - **Height quoted beside a cached area.** Make `priceShape()` store the height it used and its source in `computed`, and have the readout, breakdown, CSV, and agent API quote those cached values, falling back to `resolveWallHeight()` for an older cache that has none. This makes the quoted height the one the area was actually priced at. Tests that compare `computed` with `deepEqual` need updating. Until then, the outputs agree only while every path that changes a height also reprices the wall. Estimate: 45–60 minutes.
@@ -110,6 +117,7 @@ I would confirm whether historical files ever stored a positive copy of the cond
 | An explicit zero override produces zero wall area and retains its measured length. | High | The regression test asserts 0 SF and 30 LF directly. |
 | A positive legacy height without a source represents a deliberate wall override. | Moderate | The previous calculator used the stored value. Historical files could also contain a copy of the condition default. |
 | A wall's own height of zero survives save and reload. | High | The round-trip test goes through JSON text and the load-time heal, then reprices with a new condition height. |
+| Copy, paste, and duplicate keep a wall's own height, including zero. | High | Two tests cover zero override and a condition-following wall with a leftover height, across sheets at different scales. |
 | The readout, breakdown, CSV, and agent API quote the height the area was priced at. | Moderate | True for freshly priced walls, which the cross-surface tests check. Not guaranteed for a stale cache. See Finding 6. |
 | Override walls keep their height when the condition height changes or the wall is reassigned. | Moderate | The condition-height change is tested for a zero override after reload. Reassignment is reasoned from the code path only. |
 
@@ -120,7 +128,7 @@ I would confirm whether historical files ever stored a positive copy of the cond
 - **How I verified it.** I reviewed the diff line by line, worked the legacy cases by hand against the old `own || cond` expression, and ran the full suite. I also temporarily restored the original `own || cond` logic and confirmed that the zero-override and leftover-height tests fail against it, then put the fix back.
 - **What I changed after review.** The AI-written cross-surface tests compared each output with the resolver's own result, so they could not catch a wrong resolver, and they split the CSV on commas. I rewrote them to assert hand-computed values per case, and I compared the whole CSV text, including a label that needs escaping.
 - **What the AI change missed.** While reading `describeShape()` myself, I noticed that the AI-written change quotes a live height beside a cached area, so the two can disagree when the cache is stale (Finding 6).
-- **How I worked after the first change.** For Findings 4–6, I wrote the tests and fixes myself, and used AI to review them.
+- **How I worked after the first change.** For Findings 4–7, I wrote the tests and fixes myself, and used AI to review them.
 
 ## Anything else
 

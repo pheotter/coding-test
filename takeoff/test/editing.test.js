@@ -59,6 +59,39 @@ test("duplicate is copy followed by paste onto the same sheet", () => {
   assert.equal(made[0].origin.copied, true);
 });
 
+test("pasting a zero-height wall keeps the override and measures at the target scale", () => {
+  const wall = {
+    id: "w", sheet_id: "A101", condition_id: "c-wall", measure_role: "surface_area",
+    verts_norm: [[0.1, 0.1], [0.4, 0.1]],
+  };
+  const source = setWallHeight(wall, 0, sheetA, conditions[1]);
+  const entry = copyShape(source);
+  assert.equal(entry.height_ft, 0); //undefined
+  assert.equal(entry.height_source, "override"); //undefined
+
+  const [pasted] = pasteShapes([entry], sheetB, conditions);
+  assert.equal(pasted.height_ft, 0); //undefined
+  assert.equal(pasted.height_source, "override"); //undefined
+  assert.deepEqual(pasted.computed, { area_sf: 0, perimeter_lf: 60 }); //area_sf=540 (=(0.4-0.1)*1000*0.2*9)
+
+  const [duplicate] = duplicateShape(source, sheetA, conditions);
+  assert.equal(duplicate.height_ft, 0); //undefined
+  assert.equal(duplicate.height_source, "override"); //undefined
+  assert.deepEqual(duplicate.computed, { area_sf: 0, perimeter_lf: 30 }); //area_sf=270
+});
+
+test("pasting a wall that follows its condition ignores a leftover height", () => {
+  const wall = {
+    id: "w", sheet_id: "A101", condition_id: "c-wall", measure_role: "surface_area",
+    verts_norm: [[0.1, 0.1], [0.4, 0.1]],
+    height_ft: 14, height_source: "condition",
+  };
+
+  const [pasted] = pasteShapes([copyShape(wall)], sheetA, conditions);
+  assert.equal(pasted.height_source, "condition"); //undefined
+  assert.deepEqual(pasted.computed, { area_sf: 270, perimeter_lf: 30 }); //area_sf=420
+});
+
 test("setWallHeight refuses a role that has no height", () => {
   assert.throws(() => setWallHeight(floor(), 9, sheetA, conditions[0]), /wall measurement/);
 });
