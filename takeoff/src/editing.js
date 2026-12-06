@@ -99,7 +99,7 @@ export function setWallHeight(shape, heightFt, sheet, cond) {
 /** Put a wall back on its condition's height. */
 export function clearWallHeight(shape, sheet, cond) {
   if (shape.measure_role !== "surface_area") return shape;
-  const next = { ...shape, height_ft: 0, height_source: "condition" };
+  const next = { ...shape, height_ft: null, height_source: "condition" };
   return { ...next, computed: priceShape(next, sheet.dims, sheet.feet_per_px, cond) };
 }
 

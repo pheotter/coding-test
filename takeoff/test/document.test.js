@@ -7,7 +7,7 @@ import {
   buildTakeoffDocument, parseTakeoffDocument, healDocument, toJson, fromJson, emptyDocument,
 } from "../src/document.js";
 import { rollUpConditions, grandTotals } from "../src/rollup.js";
-import { changeConditionHeight } from "../src/editing.js";
+import { changeConditionHeight, clearWallHeight, setWallHeight } from "../src/editing.js";
 import { TAKEOFF_SCHEMA } from "../src/constants.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -113,6 +113,31 @@ test("a zero-height wall override survives save, load, and healing", () => {
   assert.equal(res.shapes[0].computed.area_sf, 0);
 });
 
+test("a wall follows its condition after clearing the override and reopening the project", () => {
+  const sheet = { sheet_id: "A101", dims: { w: 1000, h: 1000 }, feet_per_px: 0.1 };
+  const condition = { id: "c-wall", finish_tag: "P-2", height_ft: 9 };
+  const wall = {
+    id: "wall",
+    sheet_id: sheet.sheet_id,
+    condition_id: condition.id,
+    measure_role: "surface_area",
+    verts_norm: [[0, 0], [0.3, 0]],
+  };
+  const overridden = setWallHeight(wall, 0, sheet, condition);
+  const cleared = clearWallHeight(overridden, sheet, condition);
+  const saved = buildTakeoffDocument({ sheets: [sheet], conditions: [condition], shapes: [cleared] });
+
+  const { doc, notes } = fromJson(toJson(saved));
+  assert.deepEqual(notes, []);
+  const { shapes, healed } = healDocument(doc);
+  assert.equal(healed, 0);
+  assert.equal(shapes[0].height_ft, null);
+  assert.equal(shapes[0].height_source, "condition");
+  assert.deepEqual(shapes[0].computed, { area_sf: 270, perimeter_lf: 30 });
+
+  const { shapes: [updated] } = changeConditionHeight(doc.conditions, shapes, condition.id, 12, doc.sheets);
+  assert.deepEqual(updated.computed, { area_sf: 360, perimeter_lf: 30 });
+});
 
 test("an unexpected schema loads anyway, with a note", () => {
   const raw = demo();

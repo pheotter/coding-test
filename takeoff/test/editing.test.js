@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  copyShape, pasteShapes, duplicateShape, setWallHeight, changeConditionHeight,
+  copyShape, pasteShapes, duplicateShape, setWallHeight, clearWallHeight, changeConditionHeight,
   reassignCondition, deleteCutout,
 } from "../src/editing.js";
 import { priceShape } from "../src/pricing.js";
@@ -109,6 +109,21 @@ test("setWallHeight reprices the wall at its own height", () => {
   const next = setWallHeight(wall, 12, sheetA, conditions[1]);
   assert.equal(next.computed.perimeter_lf, 30);
   assert.equal(next.computed.area_sf, 360);
+});
+
+test("clearing a zero-height override restores the condition height", () => {
+  const wall = {
+    id: "w", sheet_id: "A101", condition_id: "c-wall", measure_role: "surface_area",
+    verts_norm: [[0.1, 0.1], [0.4, 0.1]],
+  };
+  const cond = conditions[1];
+  const overridden = setWallHeight(wall, 0, sheetA, cond);
+  assert.deepEqual(overridden.computed, { area_sf: 0, perimeter_lf: 30 });
+
+  const cleared = clearWallHeight(overridden, sheetA, cond);
+  assert.equal(cleared.height_ft, null);
+  assert.equal(cleared.height_source, "condition"); //true
+  assert.deepEqual(cleared.computed, { area_sf: 270, perimeter_lf: 30 }); //true
 });
 
 test("changing a condition's height re-flows the walls that follow it", () => {
