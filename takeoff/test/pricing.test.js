@@ -95,3 +95,16 @@ test("describeShape quotes the stored numbers", () => {
   assert.match(describeShape(s, floorCond), /LVT-1/);
   assert.match(describeShape(s, floorCond), /200\.00 SF/);
 });
+
+test("describeShape does not pair a cached wall area with a different height", {
+  todo: "The readout currently uses the live condition height with cached quantities.",
+}, () => {
+  const wall = { measure_role: "surface_area", verts_norm: [[0, 0], [0.3, 0]] };
+  wall.computed = priceShape(wall, dims, fpp, wallCond);
+  assert.deepEqual(wall.computed, { area_sf: 270, perimeter_lf: 30 });
+
+  const updatedCondition = { ...wallCond, height_ft: 12 };
+  const description = describeShape(wall, updatedCondition);
+
+  assert.match(description, /270\.00 SF wall \(30\.00 LF x 9\.00 ft\)/);
+});
