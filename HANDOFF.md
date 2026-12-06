@@ -2,7 +2,7 @@
 
 ## Summary
 
-Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, made clearing a height store no value instead of 0, stopped the wall breakdown from recomputing a missing area, and made the agent API accept a height of 0 and reject bad heights with a `UserError`. The Takeoff suite has 130 tests: 129 pass and 1 is a todo that pins a known open issue. A readout that can pair a cached area with a live height, recalibration, and Assessment B remain open.
+Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, made clearing a height store no value instead of 0, stopped the wall breakdown from recomputing a missing area, and made the agent API accept a height of 0 and reject bad heights with a `UserError`. I also fixed a pre-existing recalibration bug that scaled every cached quantity by the same ratio. The Takeoff suite has 133 tests: 132 pass and 1 is a todo that pins a known open issue. A readout that can pair a cached area with a live height, and Assessment B, remain open.
 
 ## Findings
 
@@ -51,11 +51,17 @@ Assessment A already had fields for per-wall height and editing operations to se
      - The file's contract says every operation "either does the whole thing or throws a UserError naming what the caller has to change". But `"abc"`, a negative height, `undefined` for a condition height, and setting a height on a floor all threw a plain `Error` from `editing.js`. Clearing a height on a floor silently did nothing, although setting one threw.
    - *Units:* `commit_measurement()` takes `height_ft`, which by its name is feet. `set_measurement_height()` and `set_condition_height()` take `height` in the project's display units. I kept that split and documented it, rather than treating the lack of a metric conversion in `commit_measurement()` as a bug.
 
+11. **Recalibrating a sheet with an existing scale produced incorrect quantities.**
+   - *How I found it:* The recalibration path multiplied cached lengths and areas by the same ratio and copied the pre-cut snapshot as-is.
+   - *How I confirmed it:* I ran regression tests through `set_sheet_scale()`. Doubling the scale gave 400 SF for a 200 SF floor whose new area should be 800 SF. A run with 10 ft in plan and 5 ft vertically became 30 LF instead of 25 LF. Deleting a cutout after recalibration restored the old cached area. Each step also rounded to two decimals, so repeated recalibrations could drift. All three tests fail against the original `recalibrate.js`.
+
 ## Root causes
 
 The original calculator selected the first truthy number with `||`. That treated a valid zero like a missing value. It also used the stored height without checking its source. Separate height-selection logic in the reporting paths let those outputs interpret the same record differently.
 
 Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal. Finding 5 has a different cause: the saved document is an allowlist of keys, so every new field on a shape also has to be added to `SHAPE_KEYS`. The feature added `height_source` to the model but not to that list. Finding 6 comes from mixing a cached quantity with a value resolved live: the cache keeps the area but not the inputs it was priced from. Finding 7 combines the first cause (a truthiness test that drops 0) with the same gap as Finding 5: a path that copies a shape field by field did not learn about `height_source`. Finding 8 is the first cause in the data itself: 0 was used to mean "no value". Finding 9 combines the first cause (`|| 0` turns a missing length into 0) with a second copy of pricing logic outside the pricer, the same pattern as Finding 3. Finding 10 is the first cause at the API boundary (`!height`, `!== undefined`, `Number(null)`), plus input validation left to the engine, which throws a plain `Error` instead of the API's `UserError`.
+
+Finding 11 came from assuming every cached quantity scaled like a length. The cache mixed drawing dimensions, fixed physical dimensions, and rounded results. The pre-cut snapshot had a separate quantity cache that recalibration did not refresh. Like Findings 3 and 9, the fast path was a second copy of pricing rules outside `priceShape()`, and it did not know the rules for each role.
 
 ## Feature implementation
 
@@ -71,6 +77,7 @@ Findings 1 and 2 share the first cause: absence was tested by truthiness rather 
   - Copy, paste, and duplicate, because a wall's own height has to follow the wall to its new place.
   - The agent API, because an agent sets and reads wall heights through it, and its contract requires a `UserError` for bad input.
   - Clearing a height, because "no height of its own" should not be stored as the same number as a height of zero.
+  - Recalibration. This was a pre-existing bug next to the feature (Finding 11), not part of it. For walls the old path was already right, and a guard test checks that a wall's own height, including 0, survives a recalibration.
 - **Not yet implemented:** quoting the height a cached area was priced at (Finding 6). See Unresolved.
 
 **Assessment B — previewable placement**
@@ -95,10 +102,11 @@ There are no CAD implementation changes in this pass.
 - In `api.js`, added `readHeight()`. It accepts a finite, non-negative number or a non-blank numeric string, and throws a `UserError` for anything else. `set_measurement_height()` and `set_condition_height()` use it, then convert display units to feet. `commit_measurement()` uses it for `height_ft` (feet, no conversion), treats `null` as no height of its own, and rejects a height on a non-wall and an unknown `measure_role`. A new `Session.wall()` check makes setting or clearing a height on a non-wall a `UserError`.
 - Added nine API tests to `api.test.js`.
 - Added a reassignment test to `editing.test.js` for positive and zero overrides. It guards existing behaviour rather than fixing a bug.
+- Recalibration now uses `priceShape()` with the new scale and the original geometry. Cutout snapshots are also repriced from their saved geometry, so removing a cutout restores the parent at the current scale. I removed the fast path and its `prevFeetPerPx` parameter. Its only caller, `set_sheet_scale()` in `api.js`, is updated. A comment in `repriceSheet()` explains why it re-measures, so the shortcut is not added back.
 
 ## Verification
 
-- **Full suite.** `npm test`: 130 tests, 129 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 2 in `document.test.js`, 4 in `editing.test.js`, 2 in `rollup.test.js`, 9 in `api.test.js`, and 1 todo in `pricing.test.js`). The existing `needsMetrics()` test also has a new zero-wall-area assertion. The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
+- **Full suite.** `npm test`: 133 tests, 132 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 2 in `document.test.js`, 4 in `editing.test.js`, 2 in `rollup.test.js`, 9 in `api.test.js`, 3 in `recalibrate.test.js`, and 1 todo in `pricing.test.js`). The existing `needsMetrics()` test also has a new zero-wall-area assertion, and the existing floor-area recalibration test now goes through a sheet with a prior scale. The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, whether the reports agree with the area, or recalibration from an existing scale.
 - **Added tests.** All 14 wall-height tests passed in this run. The rule tests use fixed expectations, such as 0 SF and 30 LF for an explicit zero override, and 270 SF for a 30 ft wall that inherits a 9 ft height despite a leftover wall value.
 - **Zero-area wall on load.** The `needsMetrics` test now asserts that a wall with `computed: { area_sf: 0 }` does not need repricing, next to the existing floor-area case. I checked that this assertion fails when the old `!c.area_sf` check is restored.
 - **Cross-surface tests.** For four kinds of wall, the readout, breakdown, CSV, and agent API are each checked against hand-computed height, source, and area. The CSV check compares the full output, including a label that contains a comma and double quotes.
@@ -110,7 +118,7 @@ There are no CAD implementation changes in this pass.
 - **Reassigning a wall.** A test moves a 30 LF wall from a 9 ft condition to a 14 ft condition. It checks that a 12 ft override retains 360 SF and a zero override retains 0 SF. Both cases keep the override source and wall length. Reassignment already kept a wall's own height, so this test passes on the original code too. It is a guard: I checked that it fails if `reassignCondition()` drops `height_ft` or `height_source`.
 - **Breakdown.** The wall test covers three walls: length but no area, no `computed` at all, and a measured zero. It asserts `{ lf: 30, sf: null }`, `{ lf: null, sf: null }`, and `{ lf: 30, sf: 0 }`, a condition total of 0 SF, and that the rows with a number add up to that total. The linear test asserts `null` for a run with no `computed` and 0 for a measured zero-length run. I checked that both tests fail with the original `rollup.js`.
 - **API.** The tests check that `0` and `"0"` set a wall to 0 SF, and that `null`, `undefined`, `""`, `" "`, `"abc"`, `-2`, `NaN`, `Infinity`, `true` and `[]` each throw a `UserError` and leave the wall and condition unchanged. They also check that a metric project converts 3.048 m to 10 ft, that `commit_measurement()` keeps `height_ft: 0` and reads `height_ft` as feet in a metric project, and that a `null` height is not marked as an override. Finally, they check that a height on a non-wall or an unknown role is rejected with nothing committed. Six of the nine tests fail against the original `api.js`. The other three guard behaviour that was already right.
-- **Not yet verified.** Recalibration.
+- **Recalibration.** Tests through `set_sheet_scale()` check that floor and deduct area quadruple when the scale doubles, wall overrides stay at 12 ft and 0 ft, a run's 5 ft of vertical length stays fixed, and deleting a cutout restores the parent with the correct quantities and earlier holes. The plan-area, linear-run, and cutout tests failed before the fix. The wall-override test passes on the original code too, because a wall's area is linear in the scale. It is a guard.
 
 ## Regressions considered
 
@@ -118,7 +126,7 @@ There are no CAD implementation changes in this pass.
 - **`changeConditionHeight()` and `reassignCondition()`.** The save-and-reload test checks that changing a condition's default preserves a zero override. The reassignment test checks that positive and zero overrides survive a move to a different condition.
 - **Older saved files.** Adding a key to `SHAPE_KEYS` is additive. The key is written only when present, so a file with no `height_source` saves and loads exactly as before, and the demo-project tests still pass.
 - **Opening a new file in an older build.** An older build would drop `height_source` on load, so a wall's own height of zero would read as following the condition there. I did not change this. It is noted under Anything else.
-- **Recalibration of walls.** Wall area is linear in the scale, so the fast path's single ratio is correct for walls. The problems there are in other roles. See Unresolved.
+- **Recalibration.** Tests still check that vertices stay in place, counts are preserved, and returning to the old scale restores the old numbers for the floor fixture. Recalibration now walks the geometry of each dimensional measurement instead of rescaling the cache. The comment it replaced warned of a stall on a dense sheet. A quick benchmark run during the AI session re-measured 5,000 shapes of 200 vertices each in about 0.1 s, so the cost is small at realistic sizes. That was not run on the production app.
 - **Roll-up totals.** These read only the cached `computed` values, so they are unaffected by this change.
 - **CSV contract.** The full-header assertion checks that the existing column names and order are preserved and that `Height source` is appended at the end.
 - **Stricter API input.** Calls that used to succeed now throw a `UserError`: a non-numeric or blank height, a negative height, a height on a non-wall, clearing a height on a non-wall, and an unknown `measure_role`. Those calls used to store bad data or fail with a plain `Error`. Anything that sent such values on purpose would now get an error. The supplied API tests still pass.
@@ -128,7 +136,6 @@ There are no CAD implementation changes in this pass.
 ## Unresolved
 
 - **Height quoted beside a cached area.** Make `priceShape()` store the height it used and its source in `computed`, and have the readout, breakdown, CSV, and agent API quote those cached values, falling back to `resolveWallHeight()` for an older cache that has none. This makes the quoted height the one the area was actually priced at. Tests that compare `computed` with `deepEqual` need updating. Until then, the outputs agree only while every path that changes a height also reprices the wall. Estimate: 45–60 minutes.
-- **Recalibration.** The previous-scale fast path multiplies every cached `area_sf` by the length ratio. Floor and deduct areas should scale by ratio². A linear run's vertical legs should not scale, and `plan_lf` and `vertical_lf` are not updated. Cutout snapshots keep their old quantities. Estimate: 45–75 minutes.
 - I still need to work on Assessment B, starting with replacing a preview, canceling it, and undoing a commit when an array depends on the modified object.
 
 ## Assumptions
@@ -153,6 +160,7 @@ Records written before the feature carry neither field. A record with `height_ft
 | Copy, paste, and duplicate keep a wall's own height, including zero. | High | Two tests cover zero override and a condition-following wall with a leftover height, across sheets at different scales. |
 | The breakdown rows add up to the condition totals. | High | The breakdown test sums the rows that have a number and compares them with the condition total, including a wall with a missing area. |
 | The readout, breakdown, CSV, and agent API quote the height the area was priced at. | Moderate | True for freshly priced walls, which the cross-surface tests check. Not guaranteed for a stale cache. See Finding 6. |
+| Recalibrating from an existing scale gives the same quantities as measuring fresh at the new scale. | High | Tests for floor and deduct area, a run with vertical legs, wall overrides, a cutout snapshot, and a round trip back to the old scale. All paths now go through `priceShape()`. |
 | Override walls keep their height when the condition height changes or the wall is reassigned. | High for the tested cases | Tests cover a zero override after reloading and changing the default, and positive and zero overrides after reassignment. |
 
 ## AI and tools
@@ -162,7 +170,7 @@ Records written before the feature carry neither field. A record with `height_ft
 - **How I verified it.** I reviewed the diff line by line, worked the legacy cases by hand against the old `own || cond` expression, and ran the full suite. I also temporarily restored the original `own || cond` logic and confirmed that the zero-override and leftover-height tests fail against it, then put the fix back.
 - **What I changed after review.** The AI-written cross-surface tests compared each output with the resolver's own result, so they could not catch a wrong resolver, and they split the CSV on commas. I rewrote them to assert hand-computed values per case, and I compared the whole CSV text, including a label that needs escaping.
 - **What the AI change missed.** While reading `describeShape()` myself, I noticed that the AI-written change quotes a live height beside a cached area, so the two can disagree when the cache is stale (Finding 6).
-- **How I worked after the first change.** For Findings 4–9, I wrote the tests and fixes myself, and used AI to review them.
+- **How I worked after the first change.** For Findings 4–9 and 11, I wrote the tests and fixes myself, and used AI to review them.
 - **Finding 10.** I analysed the API's height handling and listed the problems, including the point that `commit_measurement()`'s `height_ft` is feet by name, which corrected an earlier AI claim that it was missing a metric conversion. AI ran each case to confirm it, found more (plain `Error` instead of `UserError`, `true` and `[]` accepted, clear on a non-wall doing nothing), and wrote the fix and the API tests at my request. I reviewed `readHeight()` and checked the API tests against the input rules. I traced why `0` and `"0"` are accepted, why `true` and `[]` are rejected before coercion, and why a rejected height leaves the original measurement unchanged. I also checked that the metric-session tests distinguish a `height_ft` input in feet from a `height` input in display units.
 
 ## Anything else

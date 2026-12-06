@@ -102,7 +102,7 @@ export class Session {
         "This sheet carries human-reviewed measurements. Recalibrate it in the canvas.",
       );
     }
-    const repriced = repriceSheet(onSheet, sheet.dims, resolved.feet_per_px, this.conditions, prev);
+    const repriced = repriceSheet(onSheet, sheet.dims, resolved.feet_per_px, this.conditions);
     const byId = new Map(repriced.map((s) => [s.id, s]));
     this.shapes = this.shapes.map((s) => byId.get(s.id) ?? s);
 
