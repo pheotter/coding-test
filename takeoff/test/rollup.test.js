@@ -118,3 +118,34 @@ test("measurementBreakdown lists walls and runs in draw order", () => {
   assert.equal(rows[0].h, 9);
   assert.equal(rows[1].role, "linear");
 });
+
+test("measurementBreakdown preserves missing wall quantities and measured zero", () => {
+  const condition = cond({ height_ft: 9 });
+  const walls = [
+    shp({ id: "partial", measure_role: "surface_area", computed: { perimeter_lf: 30 } }),
+    shp({ id: "unmeasured", measure_role: "surface_area", computed: undefined }),
+    shp({ id: "zero", measure_role: "surface_area", computed: { perimeter_lf: 30, area_sf: 0 } }),
+  ];
+
+  const [total] = rollUpConditions([condition], walls);
+  const rows = measurementBreakdown(walls, condition.id, condition);
+
+  assert.equal(total.wall_sf, 0);
+  assert.deepEqual(rows.map(({ lf, sf }) => ({ lf, sf })), [
+    { lf: 30, sf: null },
+    { lf: null, sf: null },
+    { lf: 30, sf: 0 },
+  ]);
+  const sumOfRows = rows.reduce((t, r) => t + (r.sf ?? 0), 0);
+  assert.equal(sumOfRows, total.wall_sf);
+});
+
+test("measurementBreakdown distinguishes missing run length from measured zero", () => {
+  const runs = [
+    shp({ id: "unmeasured", measure_role: "linear", computed: undefined }),
+    shp({ id: "zero", measure_role: "linear", computed: { perimeter_lf: 0 } }),
+  ];
+  const rows = measurementBreakdown(runs, "c1", cond());
+
+  assert.deepEqual(rows.map(({ lf }) => lf), [null, 0]);
+});

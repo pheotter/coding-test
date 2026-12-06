@@ -154,26 +154,27 @@ export function grandTotals(rows) {
 /**
  * Every wall and linear run of ONE condition, in draw order, so an estimator
  * can check a total the way they built it -- line by line. Pure: reads the
- * stored `computed` metrics, never re-measures.
+ * stored `computed` metrics, never re-measures. A missing length or area is
+ * null, not 0, so "not measured" is not shown as a measured zero.
  */
 export function measurementBreakdown(shapes, conditionId, cond) {
   const rows = [];
   for (const s of shapes || []) {
     if (!s || s.condition_id !== conditionId) continue;
     const c = s.computed || {};
+    const lf = c.perimeter_lf ?? null;
     if (s.measure_role === "linear") {
       const vert = Number(c.vertical_lf) || 0;
       rows.push({
         n: rows.length + 1, id: s.id, role: "linear",
-        lf: c.perimeter_lf || 0, h: 0, sf: 0,
+        lf, h: 0, sf: 0,
         ...(vert > 0 ? { plan: Number(c.plan_lf) || 0, vert } : {}),
       });
     } else if (s.measure_role === "surface_area") {
-      const lf = c.perimeter_lf || 0;
       const { height_ft: h, source } = resolveWallHeight(s, cond);
       rows.push({
         n: rows.length + 1, id: s.id, role: "wall",
-        lf, h, h_source: source, sf: c.area_sf ?? lf * h,
+        lf, h, h_source: source, sf: c.area_sf ?? null,
       });
     }
   }

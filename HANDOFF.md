@@ -2,7 +2,7 @@
 
 ## Summary
 
-Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, and made clearing a height store no value instead of 0. The Takeoff suite has 118 tests: 117 pass and 1 is a todo that pins a known open issue. API zero handling, a readout that can pair a cached area with a live height, recalibration, and Assessment B remain open.
+Assessment A already had fields for per-wall height and editing operations to set or clear it. I centralized height selection and updated the wall reports to use the same rule as the calculator. I then fixed two persistence gaps, so a wall's own height of zero now survives save and reload, made copy, paste, and duplicate carry a wall's own height, made clearing a height store no value instead of 0, and stopped the wall breakdown from recomputing a missing area. The Takeoff suite has 120 tests: 119 pass and 1 is a todo that pins a known open issue. API zero handling, a readout that can pair a cached area with a live height, recalibration, and Assessment B remain open.
 
 ## Findings
 
@@ -38,11 +38,15 @@ Assessment A already had fields for per-wall height and editing operations to se
    - *How I found it:* `clearWallHeight()` set `height_ft: 0` with `height_source: "condition"`. 0 is also the value an explicit zero override stores, so the same number meant two different states.
    - *How I confirmed it:* The quantities were already right, because the resolver ignores `height_ft` when the source is `"condition"`, and a legacy record with `height_ft: 0` also follows the condition. The problem was the meaning of the data: the two states the specification says must stay different were told apart only by `height_source`. I wrote a test that sets a wall to 0 ft, clears it, and expects `height_ft` to be `null`. It fails with the original `clearWallHeight()`.
 
+9. **The wall breakdown recomputed a missing area, and showed a missing length as 0.**
+   - *How I found it:* I searched the code for `height_ft` with `grep -rn`, which led me to `measurementBreakdown()` in `rollup.js`. A wall row reported `lf: c.perimeter_lf || 0` and `sf: c.area_sf ?? lf * h`. Its own doc comment says it "reads the stored `computed` metrics, never re-measures", but `lf * h` is a re-measure.
+   - *How I confirmed it:* A wall with `computed: { perimeter_lf: 30 }` and no area got a row of 270 SF at a 9 ft condition, while `accumulateRole()` adds `Number(c.area_sf) || 0`, which is 0, to the condition total. The breakdown exists so an estimator can check a total line by line, and these rows would not add up to it. A wall with no `computed` at all got `lf: 0` and `sf: 0`, so "not measured yet" reads as "measured zero". This can happen: `healDocument()` skips a shape on a sheet with no scale, so a geometry-only wall imported onto an unscaled sheet stays without `computed`. Showing a missing value as 0 is common to every output (`describeShape()`, the CSV, and the totals all use `|| 0`). Only the breakdown adds the `lf * h` fallback, so only the breakdown can disagree with the totals. Linear rows used the same `perimeter_lf || 0`. I wrote two tests in `rollup.test.js` for these cases. Both fail against the original `rollup.js` and pass after the fix.
+
 ## Root causes
 
 The original calculator selected the first truthy number with `||`. That treated a valid zero like a missing value. It also used the stored height without checking its source. Separate height-selection logic in the reporting paths let those outputs interpret the same record differently.
 
-Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal. Finding 5 has a different cause: the saved document is an allowlist of keys, so every new field on a shape also has to be added to `SHAPE_KEYS`. The feature added `height_source` to the model but not to that list. Finding 6 comes from mixing a cached quantity with a value resolved live: the cache keeps the area but not the inputs it was priced from. Finding 7 combines the first cause (a truthiness test that drops 0) with the same gap as Finding 5: a path that copies a shape field by field did not learn about `height_source`. Finding 8 is the first cause in the data itself: 0 was used to mean "no value".
+Findings 1 and 2 share the first cause: absence was tested by truthiness rather than by checking for an explicit value. Finding 3 has a separate cause, duplicated logic, which made the first cause show up differently in each output. Finding 4 is the first cause again, in the load-time heal. Finding 5 has a different cause: the saved document is an allowlist of keys, so every new field on a shape also has to be added to `SHAPE_KEYS`. The feature added `height_source` to the model but not to that list. Finding 6 comes from mixing a cached quantity with a value resolved live: the cache keeps the area but not the inputs it was priced from. Finding 7 combines the first cause (a truthiness test that drops 0) with the same gap as Finding 5: a path that copies a shape field by field did not learn about `height_source`. Finding 8 is the first cause in the data itself: 0 was used to mean "no value". Finding 9 combines the first cause (`|| 0` turns a missing length into 0) with a second copy of pricing logic outside the pricer, the same pattern as Finding 3.
 
 ## Feature implementation
 
@@ -75,10 +79,12 @@ There are no CAD implementation changes in this pass.
 - Added two clipboard tests to `editing.test.js`.
 - Changed `clearWallHeight()` to store `height_ft: null` instead of 0. I chose `null` over deleting the field because `model.js` documents `height_ft` as `number|null`, so `null` is the documented "no value". It saves and loads as `null`, and copy (`!= null`) does not carry it.
 - Added a clear test to `editing.test.js` and a clear-then-reload test to `document.test.js`.
+- In `measurementBreakdown()`, removed the `lf * h` fallback and report a missing length or area as `null` (`c.perimeter_lf ?? null`, `c.area_sf ?? null`) for wall and linear rows. A measured 0 stays 0. The doc comment keeps "never re-measures", which is now true, and says that a missing value is `null`.
+- Added two breakdown tests to `rollup.test.js`.
 
 ## Verification
 
-- **Full suite.** `npm test`: 118 tests, 117 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 2 in `document.test.js`, 3 in `editing.test.js`, 1 todo in `pricing.test.js`, plus one new assertion in an existing `pricing.test.js` test). The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
+- **Full suite.** `npm test`: 120 tests, 119 pass, 0 fail, 1 todo (98 supplied, 14 in `wallHeight.test.js`, 2 in `document.test.js`, 3 in `editing.test.js`, 2 in `rollup.test.js`, 1 todo in `pricing.test.js`, plus one new assertion in an existing `pricing.test.js` test). The supplied suite covers wall pricing at the condition height and `setWallHeight()` with a positive height. It did not cover a zero override, a leftover height, legacy records, or whether the reports agree with the area.
 - **Added tests.** All 14 wall-height tests passed in this run. The rule tests use fixed expectations, such as 0 SF and 30 LF for an explicit zero override, and 270 SF for a 30 ft wall that inherits a 9 ft height despite a leftover wall value.
 - **Zero-area wall on load.** The `needsMetrics` test now asserts that a wall with `computed: { area_sf: 0 }` does not need repricing, next to the existing floor-area case. I checked that this assertion fails when the old `!c.area_sf` check is restored.
 - **Cross-surface tests.** For four kinds of wall, the readout, breakdown, CSV, and agent API are each checked against hand-computed height, source, and area. The CSV check compares the full output, including a label that contains a comma and double quotes.
@@ -87,6 +93,7 @@ There are no CAD implementation changes in this pass.
 - **Before/after comparison.** I loaded `fixtures/demo-project.json` with the original code and with the changed code, then compared the report totals and each wall's area. The report totals and each wall’s area stayed the same for this fixture.
 - **Clipboard.** The zero-height test asserts that copy, paste onto a sheet at a different scale, and duplicate all keep `height_ft: 0` and `height_source: "override"`, with 0 SF and the length measured at each target scale (60 LF pasted, 30 LF duplicated). The second test asserts that a pasted wall that follows its condition keeps `height_source: "condition"` and is priced at 9 ft (270 SF). I checked that both fail with the original `editing.js`.
 - **Clearing a height.** The `editing.test.js` test sets a 30 LF wall to 0 ft (0 SF), clears it, and asserts `height_ft: null`, `height_source: "condition"`, and 270 SF at the 9 ft condition height. I checked that it fails when `clearWallHeight()` stores 0. The `document.test.js` test clears an override, saves and reloads, asserts `healed: 0`, `height_source: "condition"` and 270 SF, then changes the condition to 12 ft and asserts 360 SF. This shows a cleared wall still follows its condition after reload.
+- **Breakdown.** The wall test covers three walls: length but no area, no `computed` at all, and a measured zero. It asserts `{ lf: 30, sf: null }`, `{ lf: null, sf: null }`, and `{ lf: 30, sf: 0 }`, a condition total of 0 SF, and that the rows with a number add up to that total. The linear test asserts `null` for a run with no `computed` and 0 for a measured zero-length run. I checked that both tests fail with the original `rollup.js`.
 - **Not yet verified.** Recalibration.
 
 ## Regressions considered
@@ -98,6 +105,7 @@ There are no CAD implementation changes in this pass.
 - **Recalibration of walls.** Wall area is linear in the scale, so the fast path's single ratio is correct for walls. The problems there are in other roles. See Unresolved.
 - **Roll-up totals.** These read only the cached `computed` values, so they are unaffected by this change.
 - **CSV contract.** The full-header assertion checks that the existing column names and order are preserved and that `Height source` is appended at the end.
+- **Breakdown can now return `null`.** `lf` and `sf` on a breakdown row can be `null` where they used to be a number. Nothing in `src/` calls `measurementBreakdown()`; it is exported for outside callers such as the UI. Those callers need to show `null` as "not measured" rather than do arithmetic on it. I would confirm this with whoever owns the UI.
 - **Readout text.** Override walls now end with `, own height`. Anything downstream that parses this text could be affected. I would ask the team whether anything does.
 
 ## Unresolved
@@ -128,6 +136,7 @@ Per `model.js`, records written before the feature carry neither field. Records 
 | A wall's own height of zero survives save and reload. | High | The round-trip test goes through JSON text and the load-time heal, then reprices with a new condition height. |
 | A cleared wall follows its condition, including after save and reload. | High | The clear test and the clear-then-reload test, which reprices with a new condition height. |
 | Copy, paste, and duplicate keep a wall's own height, including zero. | High | Two tests cover zero override and a condition-following wall with a leftover height, across sheets at different scales. |
+| The breakdown rows add up to the condition totals. | High | The breakdown test sums the rows that have a number and compares them with the condition total, including a wall with a missing area. |
 | The readout, breakdown, CSV, and agent API quote the height the area was priced at. | Moderate | True for freshly priced walls, which the cross-surface tests check. Not guaranteed for a stale cache. See Finding 6. |
 | Override walls keep their height when the condition height changes or the wall is reassigned. | Moderate | The condition-height change is tested for a zero override after reload. Reassignment is reasoned from the code path only. |
 
@@ -138,7 +147,7 @@ Per `model.js`, records written before the feature carry neither field. Records 
 - **How I verified it.** I reviewed the diff line by line, worked the legacy cases by hand against the old `own || cond` expression, and ran the full suite. I also temporarily restored the original `own || cond` logic and confirmed that the zero-override and leftover-height tests fail against it, then put the fix back.
 - **What I changed after review.** The AI-written cross-surface tests compared each output with the resolver's own result, so they could not catch a wrong resolver, and they split the CSV on commas. I rewrote them to assert hand-computed values per case, and I compared the whole CSV text, including a label that needs escaping.
 - **What the AI change missed.** While reading `describeShape()` myself, I noticed that the AI-written change quotes a live height beside a cached area, so the two can disagree when the cache is stale (Finding 6).
-- **How I worked after the first change.** For Findings 4–8, I wrote the tests and fixes myself, and used AI to review them.
+- **How I worked after the first change.** For Findings 4–9, I wrote the tests and fixes myself, and used AI to review them.
 
 ## Anything else
 
