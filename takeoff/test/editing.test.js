@@ -152,6 +152,26 @@ test("reassigning a condition reprices against the new condition's defaults", ()
   assert.equal(next.computed.area_sf, 30 * 14);
 });
 
+test("reassigning a wall preserves its own height, including zero", () => {
+  const wall = {
+    id: "w", sheet_id: "A101", condition_id: "c-wall", measure_role: "surface_area",
+    verts_norm: [[0.1, 0.1], [0.4, 0.1]],
+  };
+
+  const wallCondition = conditions.find((c) => c.id === "c-wall");
+
+  for (const [heightFt, areaSf] of [[12, 360], [0, 0]]) {
+    const overridden = setWallHeight(wall, heightFt, sheetA, wallCondition);
+    const next = reassignCondition(overridden, "c-wall-tall", sheetA, conditions);
+    const msg = `own height ${heightFt} ft`;
+
+    assert.equal(next.condition_id, "c-wall-tall", msg);
+    assert.equal(next.height_source, "override", msg);
+    assert.equal(next.height_ft, heightFt, msg);
+    assert.deepEqual(next.computed, { area_sf: areaSf, perimeter_lf: 30 }, msg);
+  }
+});
+
 test("deleting a reconciled cut-out restores its parent's pre-cut state", () => {
   const parentUncut = {
     id: "p", sheet_id: "A101", condition_id: "c-floor", measure_role: "floor_area",
