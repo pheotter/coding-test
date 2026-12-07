@@ -75,8 +75,24 @@ def filter_objects(objects, copy=False):
     for obj in objects:
         if obj in out:
             continue
+        if not copy and _is_base_of_selected_array(obj, objects):
+            # The array that owns this base is moving as a whole. Moving the
+            # base as well would apply the transformation to the elements
+            # twice, and a rotation would not stay rigid: the array's interval
+            # vectors are not rotated with its base.
+            continue
         out.append(obj)
     return out
+
+
+def _is_base_of_selected_array(obj, selection):
+    """True if `obj` is the Base of an array that is also in `selection`."""
+    return any(
+        get_type(parent) in ARRAY_TYPES
+        and getattr(parent, "Base", None) is obj
+        and parent in selection
+        for parent in obj.InList
+    )
 
 
 def is_modification_allowed(obj):

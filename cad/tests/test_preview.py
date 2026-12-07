@@ -167,6 +167,68 @@ class TestPreviewSession(unittest.TestCase):
         self.assertTrue(self.doc.undo())
         self._assert_array_positions(array, 0)
 
+    def test_preview_moves_an_array_and_its_selected_base_together(self):
+        array = make_ortho_array(
+            self.b, v_x=App.Vector(20, 0, 0), n_x=2, n_y=1, n_z=1, doc=self.doc,
+        )
+        s = begin_preview([array, self.b])
+        # The array moves as a whole; its base is left out of the session so
+        # the elements are not moved twice.
+        self.assertEqual(s.objects, [array])
+        s.move(App.Vector(10, 0, 0))
+
+        self.assertEqual(self.b.Placement.Base, App.Vector(0, 50, 0))
+        self._assert_array_positions(array, 10)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMin, 10)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMax, 34)
+
+        s.commit()
+        array.touch()
+        self.doc.recompute()
+        self._assert_array_positions(array, 10)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMin, 10)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMax, 34)
+
+        self.assertTrue(self.doc.undo())
+        self._assert_array_positions(array, 0)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMin, 0)
+
+    def test_rotating_an_array_and_its_selected_base_turns_the_array_rigidly(self):
+        array = make_ortho_array(
+            self.b, v_x=App.Vector(20, 0, 0), n_x=2, n_y=1, n_z=1, doc=self.doc,
+        )
+        # Before: two 4 x 4 squares at x = 0 and x = 20, y = 50.
+        s = begin_preview([array, self.b])
+        s.rotate(90, App.Vector(0, 0, 0), App.Vector(0, 0, 1))
+
+        # A 90 degree turn about the origin maps (x, y) to (-y, x): the
+        # elements now stand along y, at y = 0 and y = 20, x = -50.
+        box = array.Shape.BoundBox
+        self.assertAlmostEqual(box.XMin, -54)
+        self.assertAlmostEqual(box.XMax, -50)
+        self.assertAlmostEqual(box.YMin, 0)
+        self.assertAlmostEqual(box.YMax, 24)
+        got = [(round(p.Base.x, 6), round(p.Base.y, 6)) for p in array.PlacementList]
+        self.assertEqual(got, [(-50, 0), (-50, 20)])
+
+        s.cancel()
+        self._assert_array_positions(array, 0)
+
+    def test_previewing_only_an_array_updates_its_placement_list(self):
+        array = make_ortho_array(
+            self.b, v_x=App.Vector(20, 0, 0), n_x=2, n_y=1, n_z=1, doc=self.doc,
+        )
+        s = begin_preview(array)
+        s.move(App.Vector(10, 0, 0))
+
+        self.assertEqual(self.b.Placement.Base, App.Vector(0, 50, 0))
+        self._assert_array_positions(array, 10)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMin, 10)
+
+        s.cancel()
+        self._assert_array_positions(array, 0)
+        self.assertAlmostEqual(array.Shape.BoundBox.XMin, 0)
+
     def test_an_ended_session_refuses_further_transforms(self):
         s = begin_preview([self.a])
         s.commit()

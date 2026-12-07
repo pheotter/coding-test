@@ -94,7 +94,7 @@ class Array(DraftLink):
 
         if "PlacementList" not in properties:
             obj.addProperty("App::PropertyPlacementList", "PlacementList", "Objects",
-                            "The placement for each array element", locked=True)
+                            "The placement of each array element in document coordinates", locked=True)
             obj.PlacementList = []
 
     def set_ortho_properties(self, obj):
@@ -202,7 +202,7 @@ class Array(DraftLink):
     # -- recompute ---------------------------------------------------------
     def execute(self, obj):
         """Derive the placements and publish the shape."""
-        if self.props_changed_placement_only() or not obj.Base:
+        if not obj.Base:
             self.props_changed_clear()
             return
 

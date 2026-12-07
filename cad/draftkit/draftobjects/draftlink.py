@@ -38,14 +38,14 @@ class DraftLink(DraftObject):
     def buildShape(self, obj, placement, placements):
         """Stamp the base shape at each placement and publish the result.
 
-        `placement` is the array's OWN placement, which is applied on top of
-        the derived ones.
+        `placements` are relative to the compound. Publish them in document
+        coordinates by composing the array's own placement.
         """
         base = getattr(obj, "Base", None)
 
         if placements:
             obj.Count = len(placements)
-            obj.PlacementList = placements
+            obj.PlacementList = [placement * element for element in placements]
 
             shapes = []
             if base is not None and base.Shape is not None:
