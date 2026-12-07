@@ -271,11 +271,15 @@ def polar_placements(base_placement, center, angle, number, axis, axisvector):
     """The placements of a polar array.
 
     The elements cover `angle` degrees about `axis` through `center`, starting
-    at the base object.
+    at the base object. A non-positive count produces an empty array.
     """
+    if number <= 0:
+        return []
+
     placements = [base_placement.copy()]
 
-    if number == 0:
+    # A single element has no angular spacing to calculate.
+    if number == 1:
         return placements
 
     if angle == 360:

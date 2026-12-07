@@ -110,6 +110,23 @@ class TestPolarArray(unittest.TestCase):
         angles = sorted(round(math.degrees(p.Rotation.Angle), 6) for p in a.PlacementList)
         self.assertEqual(angles, [0.0, 45.0, 90.0])
 
+    def test_a_partial_sweep_with_one_element_uses_the_base_placement(self):
+        a = make_polar_array(self.rect, number=1, angle=90, doc=self.doc)
+
+        self.assertEqual(a.Count, 1)
+        self.assertEqual(len(a.PlacementList), 1)
+        self.assertTrue(a.PlacementList[0].isSame(self.rect.Placement))
+        self.assertEqual(len(a.Shape.Children), 1)
+
+    def test_a_polar_array_with_no_elements_publishes_zero(self):
+        for number in (0, -1):
+            with self.subTest(number=number):
+                a = make_polar_array(self.rect, number=number, angle=90, doc=self.doc)
+
+                self.assertEqual(a.Count, 0)
+                self.assertEqual(a.PlacementList, [])
+                self.assertTrue(a.Shape.isNull)
+
     def test_the_elements_are_turned_as_well_as_moved(self):
         a = make_polar_array(self.rect, number=4, angle=360, doc=self.doc)
         turned = [round(math.degrees(p.Rotation.Angle), 6) for p in a.PlacementList]
