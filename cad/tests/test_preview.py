@@ -11,6 +11,7 @@ from tests import _path  # noqa: F401
 import FreeCAD as App
 
 from draftfunctions.preview import PreviewSession, begin_preview
+from draftmake.make_array import make_ortho_array
 from draftmake.make_wire import make_rectangle
 from draftutils import gui_utils
 
@@ -132,6 +133,40 @@ class TestPreviewSession(unittest.TestCase):
         self.assertTrue(self.doc.undo())
         self.assertEqual(self.a.Placement.Base, App.Vector())
 
+    def _assert_array_positions(self, array, x):
+        self.assertEqual(
+            [placement.Base for placement in array.PlacementList],
+            [App.Vector(x, 50, 0), App.Vector(x + 20, 50, 0)],
+        )
+
+    def _preview_array_base_move(self):
+        array = make_ortho_array(
+            self.b, v_x=App.Vector(20, 0, 0), n_x=2, n_y=1, n_z=1, doc=self.doc,
+        )
+        self._assert_array_positions(array, 0)
+        s = begin_preview([self.b])
+        s.move(App.Vector(10, 0, 0))
+        self._assert_array_positions(array, 10)
+        return s, array
+
+    def test_commit_keeps_the_dependent_array_placements_shown_in_the_preview(self):
+        s, array = self._preview_array_base_move()
+        s.commit()
+        self._assert_array_positions(array, 10)
+
+    def test_cancel_restores_dependent_array_placements(self):
+        s, array = self._preview_array_base_move()
+        s.cancel()
+        self._assert_array_positions(array, 0)
+        self.doc.recompute()
+        self._assert_array_positions(array, 0)
+
+    def test_undo_restores_dependent_array_placements_after_commit(self):
+        s, array = self._preview_array_base_move()
+        s.commit()
+        self.assertTrue(self.doc.undo())
+        self._assert_array_positions(array, 0)
+
     def test_an_ended_session_refuses_further_transforms(self):
         s = begin_preview([self.a])
         s.commit()
@@ -147,6 +182,25 @@ class TestPreviewSession(unittest.TestCase):
     def test_a_session_over_one_object_is_accepted_without_a_list(self):
         s = begin_preview(self.a)
         self.assertEqual(s.objects, [self.a])
+
+    def test_a_single_group_and_a_group_in_a_list_preview_nested_members(self):
+        group = self.doc.addObject("App::DocumentObjectGroup", "Group")
+        subgroup = self.doc.addObject("App::DocumentObjectGroup", "Subgroup")
+        group.addObject(self.a)
+        group.addObject(subgroup)
+        subgroup.addObject(self.b)
+        self.doc.recompute()
+
+        for selection in (group, [group]):
+            with self.subTest(passed_as_list=isinstance(selection, list)):
+                s = begin_preview(selection)
+                s.move(App.Vector(10, 0, 0))
+                shown = s.placements()
+                s.cancel()
+
+                self.assertEqual(s.objects, [group, self.a, subgroup, self.b])
+                self.assertEqual(shown[self.a.Name].Base, App.Vector(10, 0, 0))
+                self.assertEqual(shown[self.b.Name].Base, App.Vector(10, 50, 0))
 
 
 if __name__ == "__main__":

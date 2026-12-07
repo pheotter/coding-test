@@ -29,10 +29,7 @@ class PreviewSession:
     """A transformation shown over a set of objects before it is committed."""
 
     def __init__(self, objects, label="Preview"):
-        if isinstance(objects, list):
-            self.objects = utils.filter_objects(utils.get_group_contents(objects))
-        else:
-            self.objects = [objects]
+        self.objects = utils.filter_objects(utils.get_group_contents(objects))
 
         if not self.objects:
             raise ValueError("A preview needs at least one object.")
