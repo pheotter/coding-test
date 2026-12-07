@@ -52,6 +52,23 @@ class TestOrthoArray(unittest.TestCase):
         a = make_ortho_array(self.rect, n_x=3, n_y=1, n_z=1, doc=self.doc)
         self.assertEqual(len(a.Shape.Children), a.Count)
 
+    def test_zero_elements_clear_previous_results_and_can_be_rebuilt(self):
+        a = make_ortho_array(self.rect, n_x=2, n_y=1, n_z=1, doc=self.doc)
+        self.assertEqual(a.Count, 2)
+
+        a.NumberX = 0
+        self.doc.recompute()
+
+        self.assertEqual((a.Count, a.PlacementList, len(a.Shape.Children)), (0, [], 0))
+        self.assertTrue(a.Shape.isNull)
+
+        a.NumberX = 3
+        self.doc.recompute()
+
+        self.assertEqual(a.Count, 3)
+        self.assertEqual(positions(a), [(0, 0, 0), (50, 0, 0), (100, 0, 0)])
+        self.assertEqual(len(a.Shape.Children), 3)
+
     def test_moving_the_base_moves_every_element(self):
         a = make_ortho_array(self.rect, n_x=2, n_y=1, n_z=1, doc=self.doc)
         self.rect.Placement = App.Placement(App.Vector(0, 0, 9), App.Rotation())

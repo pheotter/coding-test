@@ -43,18 +43,18 @@ class DraftLink(DraftObject):
         """
         base = getattr(obj, "Base", None)
 
-        if placements:
-            obj.Count = len(placements)
-            obj.PlacementList = [placement * element for element in placements]
+        obj.Count = len(placements)
+        obj.PlacementList = [placement * element for element in placements]
 
-            shapes = []
-            if base is not None and base.Shape is not None:
-                for pla in placements:
-                    copy = base.Shape.copy()
-                    copy.Placement = pla
-                    shapes.append(copy)
-            shape = Part.makeCompound(shapes)
-            shape.Placement = placement
-            obj.Shape = shape
+        shapes = []
+        base_shape = base.Shape if base is not None and placements else None
+        if base_shape is not None:
+            for pla in placements:
+                copy = base_shape.copy()
+                copy.Placement = pla
+                shapes.append(copy)
+        shape = Part.makeCompound(shapes)
+        shape.Placement = placement
+        obj.Shape = shape
 
         return not self.use_link
