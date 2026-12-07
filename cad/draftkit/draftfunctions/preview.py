@@ -41,6 +41,7 @@ class PreviewSession:
         self.document = self.objects[0].Document
         self.transform = App.Placement()
         self._originals = {obj.Name: App.Placement(obj.Placement) for obj in self.objects}
+        self.document.openTransaction(self.label)
         self._active = True
 
     # -- state -------------------------------------------------------------
@@ -78,14 +79,8 @@ class PreviewSession:
 
     # -- ending the session ------------------------------------------------
     def commit(self):
-        """Write the previewed transformation into the document."""
+        """Keep the previewed state as one undoable step."""
         self._check_active()
-        self.document.openTransaction(self.label)
-        for obj in self.objects:
-            # the preview is already showing the transformation; writing it
-            # through the same composition makes it permanent
-            obj.Placement = self.transform * obj.Placement
-        self.document.recompute()
         self.document.commitTransaction()
         self._active = False
         gui_utils.select(self.objects)
@@ -95,8 +90,7 @@ class PreviewSession:
         """Put every object back the way it was when the session opened."""
         if not self._active:
             return self.objects
-        for obj in self.objects:
-            obj.Placement = self.original_placement(obj)
+        self.document.abortTransaction()
         self._active = False
         return self.objects
 

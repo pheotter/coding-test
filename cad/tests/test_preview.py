@@ -69,7 +69,7 @@ class TestPreviewSession(unittest.TestCase):
         s.rotate(90, App.Vector(), App.Vector(0, 0, 1))
 
         self.assertEqual(self.b.Placement.Base, App.Vector(-50, 0, 0))
-        self.b.Placement.Rotation.isSame(App.Rotation(App.Vector(0, 0, 1), 90))
+        self.assertTrue(self.b.Placement.Rotation.isSame(App.Rotation(App.Vector(0, 0, 1), 90)))
 
     def test_cancel_puts_the_previewed_objects_back(self):
         s = begin_preview([self.a, self.b])
@@ -95,6 +95,42 @@ class TestPreviewSession(unittest.TestCase):
         s.move(App.Vector(10, 0, 0))
         s.commit()
         self.assertFalse(s.is_active)
+
+    def test_commit_keeps_the_placement_shown_in_the_preview(self):
+        s = begin_preview([self.b])
+        s.move(App.Vector(10, 0, 0))
+        shown = s.placements()[self.b.Name]
+
+        s.commit()
+
+        self.assertEqual(self.b.Placement.Base, App.Vector(10, 50, 0))
+        self.assertTrue(self.b.Placement.isSame(shown))
+
+    def test_one_undo_restores_the_placement_before_the_session(self):
+        s = begin_preview([self.b], label="Move preview")
+        s.move(App.Vector(10, 0, 0))
+        s.move(App.Vector(12, 0, 0))
+        s.commit()
+
+        self.assertEqual(self.doc.UndoNames, ["Move preview"])
+        self.assertTrue(self.doc.undo())
+        self.assertEqual(self.b.Placement.Base, App.Vector(0, 50, 0))
+        self.assertFalse(self.doc.undo())
+
+    def test_cancel_keeps_the_existing_undo_history(self):
+        self.doc.openTransaction("Earlier move")
+        self.a.Placement = App.Placement(App.Vector(5, 0, 0), App.Rotation())
+        self.doc.recompute()
+        self.doc.commitTransaction()
+
+        s = begin_preview([self.a])
+        s.move(App.Vector(12, 0, 0))
+        s.cancel()
+
+        self.assertEqual(self.a.Placement.Base, App.Vector(5, 0, 0))
+        self.assertEqual(self.doc.UndoNames, ["Earlier move"])
+        self.assertTrue(self.doc.undo())
+        self.assertEqual(self.a.Placement.Base, App.Vector())
 
     def test_an_ended_session_refuses_further_transforms(self):
         s = begin_preview([self.a])
